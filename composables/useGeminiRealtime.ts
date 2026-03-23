@@ -10,7 +10,7 @@
  */
 
 import { GoogleGenAI, Modality, type Session, type LiveServerMessage } from '@google/genai'
-import type { Tools, LiveSession, ToolDefinition } from './tools'
+import type { Tools, LiveSession } from './tools'
 
 export interface GeminiRealtimeCallbacks {
   onTranscriptDelta: (text: string) => void
@@ -166,13 +166,13 @@ export class GeminiRealtimeSession {
         systemInstruction: {
           parts: [{ text: systemInstruction }]
         },
-        tools: functionDeclarations.length > 0 ? [{ functionDeclarations }] : undefined,
+        tools: functionDeclarations.length > 0 ? [{ functionDeclarations }] as any : undefined,
         outputAudioTranscription: {},
         realtimeInputConfig: {
           automaticActivityDetection: {
             disabled: false,
-            startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
-            endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
+            startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH' as any,
+            endOfSpeechSensitivity: 'END_SENSITIVITY_LOW' as any,
             silenceDurationMs: 300
           }
         }
@@ -286,7 +286,7 @@ export class GeminiRealtimeSession {
       for (const part of parts) {
         if (part.inlineData?.data) {
           this.audioChunkCount++
-          const rawData = part.inlineData.data
+          const rawData: unknown = part.inlineData.data
           let pcmBytes: ArrayBuffer
           if (typeof rawData === 'string') {
             pcmBytes = base64ToArrayBuffer(rawData)
