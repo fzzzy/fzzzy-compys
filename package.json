@@ -1,0 +1,19 @@
+{
+  "name": "fzzzy-compys",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@google/genai": "^1.46.0",
+    "marked": "^17.0.1",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.0.0",
+    "typescript": "^5.7.0"
+  }
+}
