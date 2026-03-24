@@ -88,6 +88,7 @@ export interface UseOpenAIRealtimeOptions {
   name?: string
   voice?: string
   model?: string
+  onLevel?: (level: number) => void
 }
 
 /**
@@ -102,6 +103,39 @@ export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
   const status = ref('')
 
   let currentSession: RealtimeSession | null = null
+  let meterStream: MediaStream | null = null
+  let meterContext: AudioContext | null = null
+  let meterAnimFrame = 0
+
+  function startMeter(stream: MediaStream) {
+    const ctx = new AudioContext()
+    const source = ctx.createMediaStreamSource(stream)
+    const analyser = ctx.createAnalyser()
+    analyser.fftSize = 256
+    source.connect(analyser)
+    meterContext = ctx
+
+    const buf = new Float32Array(analyser.fftSize)
+    function tick() {
+      analyser.getFloatTimeDomainData(buf)
+      let peak = 0
+      for (let i = 0; i < buf.length; i++) {
+        const abs = Math.abs(buf[i])
+        if (abs > peak) peak = abs
+      }
+      options.onLevel!(peak)
+      meterAnimFrame = requestAnimationFrame(tick)
+    }
+    meterAnimFrame = requestAnimationFrame(tick)
+  }
+
+  function stopMeter() {
+    cancelAnimationFrame(meterAnimFrame)
+    meterContext?.close()
+    meterContext = null
+    meterStream?.getTracks().forEach((t) => t.stop())
+    meterStream = null
+  }
 
   async function connect() {
     if (connected.value || connecting.value) return
@@ -139,6 +173,15 @@ export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
       status.value = 'Connecting session...'
       await session.connect({ apiKey: token })
 
+      if (options.onLevel) {
+        try {
+          meterStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+          startMeter(meterStream)
+        } catch (e) {
+          console.warn('[OpenAI Realtime] mic metering unavailable:', e)
+        }
+      }
+
       currentSession = session
       connecting.value = false
       connected.value = true
@@ -158,6 +201,7 @@ export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
   }
 
   async function disconnect() {
+    stopMeter()
     if (currentSession) {
       try {
         await currentSession.close()
