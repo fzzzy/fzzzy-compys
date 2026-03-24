@@ -89,6 +89,13 @@ export interface UseOpenAIRealtimeOptions {
   voice?: string
   model?: string
   onLevel?: (level: number) => void
+  onTranscriptDelta?: (text: string) => void
+  onTranscriptDone?: () => void
+  onInputTranscript?: (text: string) => void
+  onStatus?: (text: string) => void
+  onToolCall?: (name: string, args: Record<string, unknown>) => HTMLElement
+  onToolResult?: (el: HTMLElement, result: string) => void
+  onToolError?: (el: HTMLElement, error: string) => void
 }
 
 /**
@@ -172,6 +179,38 @@ export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
 
       status.value = 'Connecting session...'
       await session.connect({ apiKey: token })
+
+      // Wire up transcript and tool callbacks via transport events
+      const toolCallElements = new Map<string, HTMLElement>()
+
+      session.on('transport_event', (event: any) => {
+        if (event.type === 'response.audio_transcript.delta' && options.onTranscriptDelta) {
+          options.onTranscriptDelta(event.delta)
+        } else if (event.type === 'response.audio_transcript.done' && options.onTranscriptDone) {
+          options.onTranscriptDone()
+        } else if (event.type === 'conversation.item.input_audio_transcription.completed' && options.onInputTranscript) {
+          options.onInputTranscript(event.transcript)
+        }
+      })
+
+      if (options.onToolCall) {
+        session.on('agent_tool_start', (_ctx: any, _agent: any, t: any, details: any) => {
+          let args: Record<string, unknown> = {}
+          try { args = JSON.parse(details.toolCall.arguments || '{}') } catch { /* ignore */ }
+          const el = options.onToolCall!(t.name, args)
+          toolCallElements.set(details.toolCall.itemId, el)
+        })
+      }
+
+      if (options.onToolResult || options.onToolError) {
+        session.on('agent_tool_end', (_ctx: any, _agent: any, _t: any, result: string, details: any) => {
+          const el = toolCallElements.get(details.toolCall.itemId)
+          if (el && options.onToolResult) {
+            options.onToolResult(el, result)
+          }
+          toolCallElements.delete(details.toolCall.itemId)
+        })
+      }
 
       if (options.onLevel) {
         try {
