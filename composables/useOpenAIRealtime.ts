@@ -11,7 +11,7 @@
 import { ref, readonly, onUnmounted } from 'vue'
 import { RealtimeAgent, RealtimeSession, tool } from '@openai/agents-realtime'
 import { z } from 'zod'
-import type { Tools, ToolParameter } from './tools'
+import type { Tools, ToolParameter, LiveSession } from './tools'
 
 // ============================================================================
 // Zod conversion utilities
@@ -83,7 +83,7 @@ export async function toolsToRealtimeTools(
 
 export interface UseOpenAIRealtimeOptions {
   tools: Tools
-  getToken: () => Promise<string>
+  liveSession: LiveSession
   instructions?: string
   name?: string
   voice?: string
@@ -118,7 +118,7 @@ export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
       console.log(`[OpenAI Realtime] found ${realtimeTools.length} tools`)
 
       status.value = 'Fetching token...'
-      const token = await options.getToken()
+      const token = await options.liveSession.getEphemeralToken()
 
       const agent = new RealtimeAgent({
         name: options.name ?? 'voice-assistant',

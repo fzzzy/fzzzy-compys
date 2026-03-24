@@ -1,8 +1,9 @@
 /**
  * Shared Tools abstraction for LLM tool calling.
  *
- * Mirrors agent_daedalus's Python BaseTools but in TypeScript.
- * Used by both agent_daedalus (RestTools) and s2smde (McpTools + ClientTools).
+ * Defines interfaces that projects implement to provide tools and
+ * ephemeral tokens. Includes generic implementations (ClientTools,
+ * CompositeTools) that don't depend on any specific backend.
  */
 
 export interface ToolParameter {
@@ -25,62 +26,9 @@ export interface Tools {
   disconnect?(): Promise<void>
 }
 
-/** Abstracts ephemeral token acquisition for Gemini Live sessions. */
+/** Abstracts ephemeral token acquisition for realtime sessions. */
 export interface LiveSession {
   getEphemeralToken(): Promise<string>
-}
-
-/** Tools backed by REST endpoints (GET /api/tools, POST /api/tools/{name}). */
-export class RestTools implements Tools {
-  private baseUrl: string
-
-  constructor(baseUrl = '/api') {
-    this.baseUrl = baseUrl
-  }
-
-  async getTools(): Promise<ToolDefinition[]> {
-    const resp = await fetch(`${this.baseUrl}/tools`)
-    const data = await resp.json()
-    return data.tools || []
-  }
-
-  async invokeTool(
-    name: string,
-    params: Record<string, unknown>
-  ): Promise<string> {
-    const resp = await fetch(
-      `${this.baseUrl}/tools/${encodeURIComponent(name)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ parameters: params }),
-      }
-    )
-    const data = await resp.json()
-    const result = data.result ?? data.error ?? 'No result'
-    return typeof result === 'string' ? result : JSON.stringify(result)
-  }
-}
-
-/** LiveSession backed by POST /api/gemini-session. */
-export class RestLiveSession implements LiveSession {
-  private baseUrl: string
-
-  constructor(baseUrl = '/api') {
-    this.baseUrl = baseUrl
-  }
-
-  async getEphemeralToken(): Promise<string> {
-    const resp = await fetch(`${this.baseUrl}/gemini-session`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    })
-    if (!resp.ok)
-      throw new Error(`Failed to get Gemini session: ${resp.status}`)
-    const data = await resp.json()
-    return data.token
-  }
 }
 
 /** Registry for client-side tools (not backed by a server). */
