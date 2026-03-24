@@ -1,14 +1,18 @@
 /**
  * Gemini Live realtime audio transport.
  *
- * Matches the official google-gemini/live-api-web-console implementation:
- * - AudioWorklet capture at 16kHz, 2048-sample chunks
+ * Provides both a low-level GeminiRealtimeSession class and a Vue composable
+ * useGeminiRealtime() with reactive state and automatic cleanup.
+ *
+ * Audio pipeline:
+ * - ScriptProcessorNode capture at 16kHz
  * - @google/genai SDK for WebSocket communication
  * - AudioBufferSourceNode for gapless playback at 24kHz
  *
  * Parameterized on Tools + LiveSession interfaces so it works in any project.
  */
 
+import { ref, readonly, onUnmounted } from 'vue'
 import {
   GoogleGenAI,
   Modality,
@@ -17,7 +21,7 @@ import {
 } from '@google/genai'
 import type { Tools, LiveSession } from './tools'
 
-export interface GeminiRealtimeCallbacks {
+export interface RealtimeCallbacks {
   onTranscriptDelta: (text: string) => void
   onTranscriptDone: () => void
   onInputTranscript: (text: string) => void
@@ -26,8 +30,87 @@ export interface GeminiRealtimeCallbacks {
   onToolCall?: (name: string, args: Record<string, unknown>) => HTMLElement
   onToolResult?: (el: HTMLElement, result: string) => void
   onToolError?: (el: HTMLElement, error: string) => void
+  onWavReady?: (blob: Blob, durationSecs: number) => void
 }
 
+export interface UseGeminiRealtimeOptions {
+  tools: Tools
+  liveSession: LiveSession
+  callbacks: RealtimeCallbacks
+  systemInstruction: string
+  voice?: string
+}
+
+/**
+ * Vue composable for Gemini Live realtime audio sessions.
+ *
+ * Returns reactive state and connect/disconnect/toggle methods.
+ * Automatically disconnects when the component unmounts.
+ */
+export function useGeminiRealtime(options: UseGeminiRealtimeOptions) {
+  const connected = ref(false)
+  const connecting = ref(false)
+  const status = ref('')
+
+  let session: GeminiRealtimeSession | null = null
+
+  const wrappedCallbacks: RealtimeCallbacks = {
+    ...options.callbacks,
+    onStatus: (text: string) => {
+      status.value = text
+      options.callbacks.onStatus(text)
+    },
+  }
+
+  async function connect() {
+    if (connected.value || connecting.value) return
+    connecting.value = true
+    session = new GeminiRealtimeSession(
+      wrappedCallbacks,
+      options.tools,
+      options.liveSession
+    )
+    try {
+      await session.start(options.systemInstruction, options.voice)
+      connecting.value = false
+      connected.value = true
+    } catch (e) {
+      console.error('Gemini realtime error:', e)
+      session = null
+      connecting.value = false
+    }
+  }
+
+  function disconnect() {
+    session?.stop()
+    session = null
+    connected.value = false
+    connecting.value = false
+  }
+
+  async function toggle() {
+    if (connected.value) {
+      disconnect()
+    } else {
+      await connect()
+    }
+  }
+
+  onUnmounted(() => disconnect())
+
+  return {
+    connected: readonly(connected),
+    connecting: readonly(connecting),
+    status: readonly(status),
+    connect,
+    disconnect,
+    toggle,
+  }
+}
+
+// ============================================================================
+// Constants
+// ============================================================================
 const TARGET_SAMPLE_RATE = 16000
 const PLAYBACK_SAMPLE_RATE = 24000
 
@@ -129,7 +212,7 @@ export class GeminiRealtimeSession {
   private scriptProcessor: ScriptProcessorNode | null = null
   private audioStreamer: AudioStreamer | null = null
   private mediaStream: MediaStream | null = null
-  private callbacks: GeminiRealtimeCallbacks
+  private callbacks: RealtimeCallbacks
   private tools: Tools
   private liveSession: LiveSession
   private outputTranscriptBuffer = ''
@@ -137,7 +220,7 @@ export class GeminiRealtimeSession {
   private recordedSamples: Int16Array[] = []
 
   constructor(
-    callbacks: GeminiRealtimeCallbacks,
+    callbacks: RealtimeCallbacks,
     tools: Tools,
     liveSession: LiveSession
   ) {
@@ -447,17 +530,14 @@ export class GeminiRealtimeSession {
       )
 
       const wavBlob = createWavBlobFromInt16(this.recordedSamples, sampleRate)
-      const url = URL.createObjectURL(wavBlob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'gemini-capture.wav'
-      a.textContent = 'Download captured audio (WAV)'
-      a.style.cssText =
-        'display:block;margin:1em;color:#4169e1;font-size:1.2em;'
-      document.getElementById('final-output')?.appendChild(a)
+      const durationSecs = totalSamples / sampleRate
+
+      if (this.callbacks.onWavReady) {
+        this.callbacks.onWavReady(wavBlob, durationSecs)
+      }
 
       this.callbacks.onStatus(
-        'Stopped. WAV ready (' + (totalSamples / sampleRate).toFixed(1) + 's)'
+        'Stopped. WAV ready (' + durationSecs.toFixed(1) + 's)'
       )
       this.recordedSamples = []
     } else {

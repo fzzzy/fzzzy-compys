@@ -1,13 +1,21 @@
 /**
- * OpenAI Realtime adapter utilities.
+ * OpenAI Realtime composable and adapter utilities.
  *
- * Converts the shared Tools interface into OpenAI Realtime SDK tool[] format.
- * Handles JSON Schema → Zod conversion needed by @openai/agents-realtime.
+ * Provides a Vue composable useOpenAIRealtime() that manages an OpenAI
+ * RealtimeAgent session with reactive state and automatic cleanup.
+ *
+ * Also exports utility functions for converting the shared Tools interface
+ * into OpenAI Realtime SDK tool[] format (JSON Schema → Zod conversion).
  */
 
-import { tool } from '@openai/agents-realtime'
+import { ref, readonly, onUnmounted } from 'vue'
+import { RealtimeAgent, RealtimeSession, tool } from '@openai/agents-realtime'
 import { z } from 'zod'
 import type { Tools, ToolParameter } from './tools'
+
+// ============================================================================
+// Zod conversion utilities
+// ============================================================================
 
 /** JSON Schema property shape we expect from tool definitions. */
 interface JsonSchemaProp {
@@ -67,4 +75,127 @@ export async function toolsToRealtimeTools(
     ;(t as any).execute = execute
     return t
   })
+}
+
+// ============================================================================
+// Vue composable
+// ============================================================================
+
+export interface UseOpenAIRealtimeOptions {
+  tools: Tools
+  getToken: () => Promise<string>
+  instructions?: string
+  name?: string
+  voice?: string
+  model?: string
+}
+
+/**
+ * Vue composable for OpenAI Realtime audio sessions.
+ *
+ * Returns reactive state and connect/disconnect/toggle methods.
+ * Automatically disconnects when the component unmounts.
+ */
+export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
+  const connected = ref(false)
+  const connecting = ref(false)
+  const status = ref('')
+
+  let currentSession: RealtimeSession | null = null
+
+  async function connect() {
+    if (connected.value || connecting.value) return
+    connecting.value = true
+    status.value = 'Connecting tools...'
+
+    try {
+      if (options.tools.connect) {
+        await options.tools.connect()
+      }
+
+      status.value = 'Discovering tools...'
+      const realtimeTools = await toolsToRealtimeTools(options.tools)
+      console.log(`[OpenAI Realtime] found ${realtimeTools.length} tools`)
+
+      status.value = 'Fetching token...'
+      const token = await options.getToken()
+
+      const agent = new RealtimeAgent({
+        name: options.name ?? 'voice-assistant',
+        instructions:
+          options.instructions ?? 'You are a helpful voice assistant.',
+        voice: options.voice ?? 'cedar',
+        tools: realtimeTools,
+      })
+
+      const session = new RealtimeSession(agent, {
+        model: options.model ?? 'gpt-realtime-1.5',
+      })
+
+      session.on('error', (e: unknown) => {
+        console.error('[OpenAI Realtime] session error:', e)
+      })
+
+      status.value = 'Connecting session...'
+      await session.connect({ apiKey: token })
+
+      currentSession = session
+      connecting.value = false
+      connected.value = true
+      status.value = 'Connected'
+    } catch (error) {
+      console.error('[OpenAI Realtime] connection failed:', error)
+      connecting.value = false
+      status.value = ''
+      if (options.tools.disconnect) {
+        try {
+          await options.tools.disconnect()
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+
+  async function disconnect() {
+    if (currentSession) {
+      try {
+        await currentSession.close()
+      } catch (e) {
+        console.error('[OpenAI Realtime] session close error:', e)
+      }
+      currentSession = null
+    }
+    if (options.tools.disconnect) {
+      try {
+        await options.tools.disconnect()
+      } catch {
+        /* ignore */
+      }
+    }
+    connected.value = false
+    connecting.value = false
+    status.value = ''
+  }
+
+  async function toggle() {
+    if (connected.value) {
+      await disconnect()
+    } else {
+      await connect()
+    }
+  }
+
+  onUnmounted(() => {
+    disconnect()
+  })
+
+  return {
+    connected: readonly(connected),
+    connecting: readonly(connecting),
+    status: readonly(status),
+    connect,
+    disconnect,
+    toggle,
+  }
 }
