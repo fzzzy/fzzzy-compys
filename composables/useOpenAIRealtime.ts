@@ -184,37 +184,59 @@ export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
       const toolCallElements = new Map<string, HTMLElement>()
 
       session.on('transport_event', (event: any) => {
-        if (event.type === 'response.audio_transcript.delta' && options.onTranscriptDelta) {
+        if (
+          event.type === 'response.audio_transcript.delta' &&
+          options.onTranscriptDelta
+        ) {
           options.onTranscriptDelta(event.delta)
-        } else if (event.type === 'response.audio_transcript.done' && options.onTranscriptDone) {
+        } else if (
+          event.type === 'response.audio_transcript.done' &&
+          options.onTranscriptDone
+        ) {
           options.onTranscriptDone()
-        } else if (event.type === 'conversation.item.input_audio_transcription.completed' && options.onInputTranscript) {
+        } else if (
+          event.type ===
+            'conversation.item.input_audio_transcription.completed' &&
+          options.onInputTranscript
+        ) {
           options.onInputTranscript(event.transcript)
         }
       })
 
       if (options.onToolCall) {
-        session.on('agent_tool_start', (_ctx: any, _agent: any, t: any, details: any) => {
-          let args: Record<string, unknown> = {}
-          try { args = JSON.parse(details.toolCall.arguments || '{}') } catch { /* ignore */ }
-          const el = options.onToolCall!(t.name, args)
-          toolCallElements.set(details.toolCall.itemId, el)
-        })
+        session.on(
+          'agent_tool_start',
+          (_ctx: any, _agent: any, t: any, details: any) => {
+            let args: Record<string, unknown> = {}
+            try {
+              args = JSON.parse(details.toolCall.arguments || '{}')
+            } catch {
+              /* ignore */
+            }
+            const el = options.onToolCall!(t.name, args)
+            toolCallElements.set(details.toolCall.itemId, el)
+          }
+        )
       }
 
       if (options.onToolResult || options.onToolError) {
-        session.on('agent_tool_end', (_ctx: any, _agent: any, _t: any, result: string, details: any) => {
-          const el = toolCallElements.get(details.toolCall.itemId)
-          if (el && options.onToolResult) {
-            options.onToolResult(el, result)
+        session.on(
+          'agent_tool_end',
+          (_ctx: any, _agent: any, _t: any, result: string, details: any) => {
+            const el = toolCallElements.get(details.toolCall.itemId)
+            if (el && options.onToolResult) {
+              options.onToolResult(el, result)
+            }
+            toolCallElements.delete(details.toolCall.itemId)
           }
-          toolCallElements.delete(details.toolCall.itemId)
-        })
+        )
       }
 
       if (options.onLevel) {
         try {
-          meterStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+          meterStream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+          })
           startMeter(meterStream)
         } catch (e) {
           console.warn('[OpenAI Realtime] mic metering unavailable:', e)
