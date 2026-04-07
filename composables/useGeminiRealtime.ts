@@ -262,7 +262,7 @@ export class GeminiRealtimeSession {
     })
 
     this.session = await client.live.connect({
-      model: 'models/gemini-2.5-flash-native-audio-preview-12-2025',
+      model: 'models/gemini-3.1-flash-live-preview',
       config: {
         responseModalities: [Modality.AUDIO],
         speechConfig: {
