@@ -14,6 +14,14 @@ final class EspeakDataTests: XCTestCase {
         XCTAssertFalse(directory.contains(" "), "espeak-ng cannot open it")
     }
 
+    /// The bug this cost an evening to find: espeak-ng truncates the path
+    /// into a 160-byte buffer, then looks for phontab in what is left. An
+    /// app bundle in DerivedData gets there on its own.
+    func testThePathIsShortEnoughForEspeak() throws {
+        let directory = try XCTUnwrap(EspeakData.directory())
+        XCTAssertLessThan((directory + "/espeak-ng-data").count, 160)
+    }
+
     func testEspeakStartsAndSaysItsSampleRate() {
         let rate = EspeakData.start()
         XCTAssertGreaterThan(rate, 0, "espeak-ng did not initialise")
