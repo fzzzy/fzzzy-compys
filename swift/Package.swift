@@ -48,7 +48,13 @@ let package = Package(
         .target(
             name: "Voice",
             dependencies: ["VoiceSupport"],
-            resources: [.copy("espeak-ng-data")]
+            resources: [.copy("espeak-ng-data")],
+            // Ported as it was. Swift 6 rejects `static let shared` on a
+            // class that is not Sendable, and the honest fixes -- making
+            // VoiceManager @MainActor, or an actor -- change when its work
+            // happens, which is not something to do blind to a thing that
+            // decodes audio on a background queue. Its own job.
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(name: "VoiceTests", dependencies: ["Voice"]),
     ]

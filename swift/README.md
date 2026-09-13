@@ -54,8 +54,28 @@ Not part of `bootstrap`: the package builds and the app runs without them,
 falling back to `AVSpeechSynthesizer`. `make models` puts them in
 `~/.cache/kokoro-onnx`, which is where `VoiceManager` already looks.
 
-## Not here yet
+## What a consumer gets
 
-`Package.swift` and the Swift sources. This is the fetching and checking
-underneath them, landed on its own so that the part everything else rests on
-is known to work first.
+```swift
+import Voice
+
+let voice = VoiceManager.shared
+voice.speak("It must be the warlock Krill.")
+```
+
+`VoiceManager` is an `ObservableObject`: `speak`, `stopSpeaking`,
+`isSpeaking`, the selected voice, and `kokoroAvailable` for whether the
+neural one is in play. Without the weights it falls back to
+`AVSpeechSynthesizer` rather than failing, which is what makes the package
+safe to depend on before anyone has run `make models`. `VoiceListView` is a
+ready-made picker; `KokoroVoice.all` is the list behind it if you would
+rather build your own.
+
+## What has not been done
+
+The concurrency audit. Swift 6 rejects `static let shared` on a class that is
+not `Sendable`, and the target asks for Swift 5 language mode rather than
+paper over it. The honest fixes -- `@MainActor`, or an actor -- change *when*
+its work happens, which is not a thing to do blind to something that decodes
+audio on a background queue. Its own job, with the weights present to test
+against.
