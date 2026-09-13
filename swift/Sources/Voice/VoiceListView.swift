@@ -14,6 +14,26 @@ public struct VoiceListView: View {
 
     /// The shared manager unless told otherwise, so that the common case is
     /// `VoiceListView()` and a test or a preview can still hand it one.
+    /// What Test Voice says.
+    ///
+    /// Five strings lifted out of VMCO 1.5c, the Visual/Vocal MAUG
+    /// Conferencing Utility -- a 1986 CompuServe program by Bob Perez that
+    /// spoke what people typed through MacinTalk and drew their faces in
+    /// nine expressions. It is the oldest ancestor either of these apps has,
+    /// and it is on neither the Garden nor the Archive; these came out of a
+    /// Mac SE disk image.
+    ///
+    /// The first four are its hidden replies -- it had a secret word, a
+    /// Goodies window and a prize you claimed by EasyPlexing the author at
+    /// 76003,102 -- and the last is what it says on the way out.
+    ///
+    /// They also happen to exercise everything that was wrong with the
+    /// phonemiser: full stops that have to stay on their own words, and a
+    /// question mark that used to fall off the end.
+    public static let testPhrase =
+        "Show your face. Only one. Barred from flight. Huh? "
+        + "Click your heels to return."
+
     public init(voiceManager: VoiceManager = .shared) {
         self.voiceManager = voiceManager
     }
@@ -79,7 +99,7 @@ public struct VoiceListView: View {
                 }
 
                 Button("Test Voice") {
-                    voiceManager.speak("Hello! This is a test of the selected voice. How does it sound?")
+                    voiceManager.speak(Self.testPhrase)
                 }
                 .buttonStyle(.bordered)
             }
