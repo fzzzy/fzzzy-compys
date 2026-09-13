@@ -91,13 +91,14 @@ silence.
 This exists because espeak cannot always be talked out of a pronunciation:
 another language, an unusual name, or -- which is what put it here --
 MacinTalk phoneme strings from 1986. `VoiceListView.secretPronunciations`
-holds sixteen of them, recovered from VMCO 1.5c (the Visual/Vocal MAUG
-Conferencing Utility, Bob Perez, 1986) on a Mac SE disk image and read back
-into IPA by `~/srcnew/macintalk-decode --ipa`. They make good test material
-precisely because no phonemiser would produce them: a deliberately
-mispronounced "Macintosh", stress on syllables English would not stress, and
-in "Washington's" a doubled consonant that is simply what the author typed.
-Test Pronunciation in `VoiceListView` says all sixteen.
+holds forty-one, recovered from VMCO 1.5c (the Visual/Vocal MAUG Conferencing
+Utility, Bob Perez, 1986) on a Mac SE disk image and read back into IPA by
+`~/srcnew/macintalk-decode --ipa`. They make good test material precisely
+because no phonemiser would produce them: a deliberately mispronounced
+"Macintosh", stress on syllables English would not stress, a doubled
+consonant in "Washington's" that is simply what the author typed, and ten
+that are not words at all -- gurgles, laughter, a scream with "chop chop"
+after it. Test Voice says one of them at random, and shows which.
 
 ## What has not been done
 

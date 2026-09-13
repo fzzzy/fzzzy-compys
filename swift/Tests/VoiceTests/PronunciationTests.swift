@@ -50,30 +50,48 @@ final class PronunciationTests: XCTestCase {
         }
     }
 
-    func testTheTestPhraseIsTheWholeList() {
-        let all = VoiceListView.testPronunciation
-        XCTAssertEqual(
-            all.ipa.split(separator: " ").isEmpty, false)
-        for phrase in VoiceListView.secretPronunciations {
-            XCTAssertTrue(all.ipa.contains(phrase.ipa), "\(phrase.text) missing")
-            XCTAssertTrue(all.text.contains(phrase.text), "\(phrase.text) missing")
+    // MARK: - Which one the button says
+
+    func testItNeverSaysTheSameOneTwice() {
+        var last: VoiceListView.Pronunciation?
+        for _ in 0..<200 {
+            let next = VoiceListView.pronunciation(after: last)
+            XCTAssertNotEqual(next, last)
+            last = next
         }
+    }
+
+    func testEveryPhraseComesUpEventually() {
+        // Not a distribution test -- just that nothing is unreachable.
+        var seen = Set<VoiceListView.Pronunciation>()
+        var last: VoiceListView.Pronunciation?
+        for _ in 0..<5_000 {
+            last = VoiceListView.pronunciation(after: last)
+            seen.insert(last!)
+        }
+        XCTAssertEqual(seen.count, VoiceListView.secretPronunciations.count)
+    }
+
+    func testOnePhraseWouldStillAnswer() {
+        // The filter can empty the list; it must not then return nothing.
+        let only = VoiceListView.secretPronunciations[0]
+        XCTAssertEqual(VoiceListView.pronunciation(after: only).text.isEmpty, false)
     }
 
     // MARK: - Packing
 
-    func testPhonemesPackIntoAsFewChunksAsFit() throws {
+    func testAnyOnePhraseFitsInOnePass() throws {
         let engine = try XCTUnwrap(KokoroNative())
-        let chunks = engine.phonemeChunkPlan(VoiceListView.testPronunciation.ipa)
-        // The whole table is well inside one pass; splitting it would put a
-        // seam in the middle for nothing.
-        XCTAssertEqual(chunks.count, 1)
+        for phrase in VoiceListView.secretPronunciations {
+            XCTAssertEqual(engine.phonemeChunkPlan(phrase.ipa), [phrase.ipa],
+                           "\(phrase.text) would be split")
+        }
     }
 
     func testPhonemesStillStopAtTheModelsLimit() throws {
         let engine = try XCTUnwrap(KokoroNative())
-        let long = Array(repeating: VoiceListView.testPronunciation.ipa, count: 8)
-            .joined(separator: " ")
+        let whole = VoiceListView.secretPronunciations.map(\.ipa).joined(separator: " ")
+        let long = Array(repeating: whole, count: 4).joined(separator: " ")
         let chunks = engine.phonemeChunkPlan(long)
 
         XCTAssertGreaterThan(chunks.count, 1)
@@ -113,11 +131,12 @@ final class PronunciationTests: XCTestCase {
 
     func testTheWholeTableSpeaks() throws {
         let engine = try loadedEngine()
-        let audio = try XCTUnwrap(
-            engine.synthesize(phonemes: VoiceListView.testPronunciation.ipa),
-            "nothing came back")
+        let whole = VoiceListView.secretPronunciations.map(\.ipa).joined(separator: " ")
+        let audio = try XCTUnwrap(engine.synthesize(phonemes: whole), "nothing came back")
         XCTAssertEqual(audio.prefix(4), Data("RIFF".utf8))
-        XCTAssertGreaterThan(audio.count, 44 + 24000 * 8)
+        // Over the model's limit, so this is the chunked path as well.
+        XCTAssertGreaterThan(whole.count, KokoroNative.maxPhonemeLength)
+        XCTAssertGreaterThan(audio.count, 44 + 24000 * 30)
     }
 
     func testEmptyPhonemesAreNotAudio() throws {
