@@ -2,3 +2,4 @@ vendor/
 Frameworks/
 Sources/Voice/espeak-ng-data/
 .build/
+.swiftpm/
