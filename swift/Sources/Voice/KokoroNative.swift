@@ -412,22 +412,13 @@ class KokoroNative {
             return synthesizeChunk(phonemes: phonemes, voice: voice, speed: speed, startTime: startTime)
         }
 
-        // Long text — split into sentences and synthesize each chunk
+        // Long text — as few chunks as the model will take
         print("[KokoroNative] Text too long (\(phonemes.count) phonemes), splitting into chunks")
-        let sentences = splitIntoSentences(text)
+        let chunks = chunkPlan(text)
         var allPCM = [Int16]()
 
-        for sentence in sentences {
-            let chunkPhonemes = phonemize(sentence)
-            if chunkPhonemes.isEmpty { continue }
-
-            if chunkPhonemes.count > Self.maxPhonemeLength {
-                // Single sentence still too long — skip it
-                print("[KokoroNative] Skipping oversized sentence (\(chunkPhonemes.count) phonemes)")
-                continue
-            }
-
-            guard let pcm = synthesizeChunkPCM(phonemes: chunkPhonemes, voice: voice, speed: speed) else {
+        for chunk in chunks {
+            guard let pcm = synthesizeChunkPCM(phonemes: chunk, voice: voice, speed: speed) else {
                 continue
             }
             allPCM.append(contentsOf: pcm)
@@ -440,9 +431,46 @@ class KokoroNative {
 
         let totalTime = CFAbsoluteTimeGetCurrent() - startTime
         let audioDuration = Double(allPCM.count) / Double(Self.sampleRate)
-        print("[KokoroNative] Long synthesis done: \(sentences.count) chunks, total=\(String(format: "%.3f", totalTime))s audio=\(String(format: "%.1f", audioDuration))s")
+        print("[KokoroNative] Long synthesis done: \(chunks.count) chunks, total=\(String(format: "%.3f", totalTime))s audio=\(String(format: "%.1f", audioDuration))s")
 
         return pcmToWAV(allPCM, sampleRate: Self.sampleRate)
+    }
+
+    /// How long text is divided for the model, as phonemes.
+    ///
+    /// Sentences are packed until the next one would not fit, rather than
+    /// each being a chunk of its own. That is where the stilted delivery came
+    /// from: a chunk is synthesised in isolation, so it gets the falling
+    /// intonation of something that has finished, and six short sentences in
+    /// a row came out as six separate pronouncements when all six fit in one
+    /// pass. The limit itself is the model's -- 510 tokens of input -- and is
+    /// not negotiable; how much is wasted under it was.
+    ///
+    /// Internal rather than private so it can be tested: what this returns
+    /// can be asserted about, where the audio it leads to cannot.
+    func chunkPlan(_ text: String) -> [String] {
+        var chunks: [String] = []
+        var current = ""
+
+        for sentence in splitIntoSentences(text) {
+            let phonemes = phonemize(sentence)
+            if phonemes.isEmpty { continue }
+            if phonemes.count > Self.maxPhonemeLength {
+                // One sentence over the limit on its own. Still skipped, as
+                // before -- splitting mid-sentence would sound worse than
+                // the gap, and a sentence this long is a paragraph without
+                // full stops.
+                print("[KokoroNative] Skipping oversized sentence (\(phonemes.count) phonemes)")
+                continue
+            }
+            if !current.isEmpty && current.count + 1 + phonemes.count > Self.maxPhonemeLength {
+                chunks.append(current)
+                current = ""
+            }
+            current += current.isEmpty ? phonemes : " " + phonemes
+        }
+        if !current.isEmpty { chunks.append(current) }
+        return chunks
     }
 
     private func splitIntoSentences(_ text: String) -> [String] {
