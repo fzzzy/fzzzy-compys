@@ -14,25 +14,41 @@ public struct VoiceListView: View {
 
     /// The shared manager unless told otherwise, so that the common case is
     /// `VoiceListView()` and a test or a preview can still hand it one.
-    /// What Test Voice says.
+    /// Everything VMCO 1.5c says when you go looking.
     ///
-    /// Five strings lifted out of VMCO 1.5c, the Visual/Vocal MAUG
-    /// Conferencing Utility -- a 1986 CompuServe program by Bob Perez that
-    /// spoke what people typed through MacinTalk and drew their faces in
-    /// nine expressions. It is the oldest ancestor either of these apps has,
-    /// and it is on neither the Garden nor the Archive; these came out of a
-    /// Mac SE disk image.
+    /// VMCO was the Visual/Vocal MAUG Conferencing Utility, Bob Perez, 1986:
+    /// a CompuServe program that spoke what people typed through MacinTalk
+    /// and drew their faces in nine expressions. It is the oldest ancestor
+    /// either of these apps has, and it is on neither the Garden nor the
+    /// Archive -- these came off a Mac SE disk image, read as MacRoman.
     ///
-    /// The first four are its hidden replies -- it had a secret word, a
-    /// Goodies window and a prize you claimed by EasyPlexing the author at
-    /// 76003,102 -- and the last is what it says on the way out.
+    /// Buried in it is a secret word, a Goodies window, and a prize you
+    /// claimed by EasyPlexing the author at 76003,102. These are its
+    /// replies, in the order you would meet them, verbatim but for the full
+    /// stops added where a button label had none.
+    public static let secretPhrases = [
+        "Enter the secret word.",
+        "Try this.",
+        "Give it up.",
+        "You win!",
+        "Show your face.",
+        "Only one.",
+        "Buffalo Hotel.",
+        "Barred from flight.",
+        "Huh?",
+        "Click your heels to exit.",
+        "Click your heels to return.",
+        "Dedicated to Scott Watson, who eats with the Buffalo "
+            + "and sleeps with the Fishes.",
+    ]
+
+    /// What Test Voice says: the lot.
     ///
-    /// They also happen to exercise everything that was wrong with the
-    /// phonemiser: full stops that have to stay on their own words, and a
-    /// question mark that used to fall off the end.
-    public static let testPhrase =
-        "Show your face. Only one. Barred from flight. Huh? "
-        + "Click your heels to return."
+    /// Long enough to be worth listening to, and it exercises everything
+    /// that was wrong with the phonemiser -- full stops that have to stay on
+    /// their own words, an exclamation, and a question mark that used to
+    /// fall off the end.
+    public static let testPhrase = secretPhrases.joined(separator: " ")
 
     public init(voiceManager: VoiceManager = .shared) {
         self.voiceManager = voiceManager
