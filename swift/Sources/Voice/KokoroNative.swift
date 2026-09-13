@@ -180,65 +180,52 @@ class KokoroNative {
 
     // MARK: - Phonemize
 
+    /// Text to phonemes, with the punctuation still where it was.
+    ///
+    /// Kokoro reads punctuation for intonation, so where a mark lands is
+    /// where a sentence ends, a question rises or a clause pauses. This used
+    /// to phonemise the whole text and then zip espeak's output words against
+    /// the input's by index -- which drifts, because espeak merges words:
+    /// "of the" comes back as one. Every mark after a merge landed a word
+    /// late and the last one fell off the end, so "This is a test of the
+    /// selected voice. How does it sound?" was spoken as "... selected voice
+    /// how. does it sound" -- with no question at all.
+    ///
+    /// So the text between marks is phonemised a piece at a time and the
+    /// marks are put back between the pieces. espeak still sees whole
+    /// clauses, and nothing has to be realigned afterwards because nothing
+    /// was taken apart.
     func phonemize(_ text: String) -> String {
         guard espeakReady else { return "" }
 
-        let punctuationSet = Set<Character>([";", ":", ",", ".", "!", "?",
-                                              "\u{2014}", "\u{2026}", "\"",
-                                              "(", ")", "\u{201C}", "\u{201D}"])
+        let punctuation = Set<Character>([";", ":", ",", ".", "!", "?",
+                                          "\u{2014}", "\u{2026}", "\"",
+                                          "(", ")", "\u{201C}", "\u{201D}"])
 
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        var result = ""
+        var pending = ""
 
-        // Track punctuation after each word in original text
-        var words: [String] = []
-        var punctAfterWord: [[Character]] = []
-        var punctBeforeFirst: [Character] = []
-        var currentWord = ""
-        var seenWord = false
+        func flushPending() {
+            let clause = pending.trimmingCharacters(in: .whitespaces)
+            pending = ""
+            guard !clause.isEmpty else { return }
+            let spoken = espeakPhonemes(clause).trimmingCharacters(in: .whitespaces)
+            guard !spoken.isEmpty else { return }
+            if !result.isEmpty && !result.hasSuffix(" ") { result += " " }
+            result += spoken
+        }
 
-        for ch in trimmed {
-            if punctuationSet.contains(ch) {
-                if !currentWord.isEmpty {
-                    words.append(currentWord)
-                    punctAfterWord.append([ch])
-                    currentWord = ""
-                    seenWord = true
-                } else if seenWord {
-                    punctAfterWord[punctAfterWord.count - 1].append(ch)
-                } else {
-                    punctBeforeFirst.append(ch)
-                }
-            } else if ch == " " {
-                if !currentWord.isEmpty {
-                    words.append(currentWord)
-                    punctAfterWord.append([])
-                    currentWord = ""
-                    seenWord = true
-                }
+        for character in text {
+            if punctuation.contains(character) {
+                flushPending()
+                result.append(character)
             } else {
-                currentWord.append(ch)
+                pending.append(character)
             }
         }
-        if !currentWord.isEmpty {
-            words.append(currentWord)
-            punctAfterWord.append([])
-        }
+        flushPending()
 
-        // Phonemize full text for correct prosody (espeak ignores punctuation)
-        let fullPhonemes = espeakPhonemes(trimmed)
-        let phonemeWords = fullPhonemes.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-
-        // Re-insert punctuation at word boundaries
-        var result = String(punctBeforeFirst)
-        for i in 0..<phonemeWords.count {
-            if i > 0 { result += " " }
-            result += phonemeWords[i]
-            if i < punctAfterWord.count {
-                result += String(punctAfterWord[i])
-            }
-        }
-
-        // Filter through vocab
+        // Anything the model has no token for cannot be sent to it.
         result = String(result.filter { Self.vocab[$0] != nil })
         return result.trimmingCharacters(in: .whitespaces)
     }
