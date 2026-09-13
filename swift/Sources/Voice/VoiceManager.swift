@@ -239,6 +239,26 @@ public final class VoiceManager: ObservableObject {
         }
     }
 
+    /// Speak a pronunciation, with a spelling to fall back on.
+    ///
+    /// `phonemes` is IPA and goes straight to Kokoro with no espeak in the
+    /// way, which is the only way to say something espeak would get wrong --
+    /// another language, an unusual name, or a MacinTalk phoneme string from
+    /// 1986 read back into IPA. `text` is what the system voice says if
+    /// Kokoro is not loaded, since `AVSpeechSynthesizer` has no comparable
+    /// door; pass what the phonemes mean.
+    public func speak(phonemes: String, text: String) {
+        print("[VoiceManager] speak(phonemes:) called, kokoroAvailable=\(kokoroAvailable), phonemes=\(phonemes.prefix(50))")
+        stopSpeaking()
+
+        if kokoroAvailable {
+            speakWithKokoro(phonemes: phonemes, text: text)
+        } else {
+            print("[VoiceManager] Kokoro not available, system voice cannot take phonemes")
+            speakWithSystem(text)
+        }
+    }
+
     private func speakWithSystem(_ text: String) {
         let utterance = AVSpeechUtterance(string: text)
         if let voice = selectedVoice {
@@ -252,12 +272,22 @@ public final class VoiceManager: ObservableObject {
 
     private func speakWithKokoro(_ text: String) {
         guard let engine = kokoroEngine else { return }
+        play(text, { engine.synthesize(text: text, voice: $0) })
+    }
 
+    private func speakWithKokoro(phonemes: String, text: String) {
+        guard let engine = kokoroEngine else { return }
+        play(text, { engine.synthesize(phonemes: phonemes, voice: $0) })
+    }
+
+    /// Run one synthesis off the main thread and play what comes back,
+    /// falling back to the system voice speaking `text` if it does not.
+    private func play(_ text: String, _ synthesize: @escaping (String) -> Data?) {
         kokoroSpeaking = true
         let voice = kokoroVoiceId
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let wavData = engine.synthesize(text: text, voice: voice) else {
+            guard let wavData = synthesize(voice) else {
                 print("[VoiceManager] Native Kokoro synthesis failed, falling back to system")
                 DispatchQueue.main.async {
                     self?.kokoroSpeaking = false

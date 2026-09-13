@@ -71,6 +71,34 @@ safe to depend on before anyone has run `make models`. `VoiceListView` is a
 ready-made picker; `KokoroVoice.all` is the list behind it if you would
 rather build your own.
 
+## Saying it a particular way
+
+The model never sees text. espeak turns words into IPA and the IPA is what
+is tokenised, so IPA is the real input and there is a door straight to it:
+
+```swift
+voice.speak(phonemes: "wˈɛlkˈʌm tʊ mˈæk Intˈɑːʃ.",
+            text: "Welcome to Macintosh.")
+```
+
+The `text` is for the system voice, which has no equivalent and will be
+speaking if the weights are absent. Characters Kokoro does not know are
+dropped rather than rejected, the same as on the espeak path, so there is
+nothing to validate first -- but `KokoroNative.vocab` is what it knows, and
+`PronunciationTests` checks a fixture against it rather than finding out as
+silence.
+
+This exists because espeak cannot always be talked out of a pronunciation:
+another language, an unusual name, or -- which is what put it here --
+MacinTalk phoneme strings from 1986. `VoiceListView.secretPronunciations`
+holds sixteen of them, recovered from VMCO 1.5c (the Visual/Vocal MAUG
+Conferencing Utility, Bob Perez, 1986) on a Mac SE disk image and read back
+into IPA by `~/srcnew/macintalk-decode --ipa`. They make good test material
+precisely because no phonemiser would produce them: a deliberately
+mispronounced "Macintosh", stress on syllables English would not stress, and
+in "Washington's" a doubled consonant that is simply what the author typed.
+Test Pronunciation in `VoiceListView` says all sixteen.
+
 ## What has not been done
 
 The concurrency audit. Swift 6 rejects `static let shared` on a class that is

@@ -401,7 +401,40 @@ class KokoroNative {
 
         // Long text — as few chunks as the model will take
         print("[KokoroNative] Text too long (\(phonemes.count) phonemes), splitting into chunks")
-        let chunks = chunkPlan(text)
+        return render(chunkPlan(text), voice: voice, speed: speed, startTime: startTime)
+    }
+
+    /// Speak a pronunciation rather than a spelling.
+    ///
+    /// The model never sees text: espeak turns words into IPA and the IPA is
+    /// what is tokenised. So anything that can produce IPA can reach the
+    /// voice directly, and this is the door -- for a language espeak does
+    /// not have, a name it says wrongly, or a 1985 MacinTalk phoneme string
+    /// decoded back into IPA, which is what put it here. Characters outside
+    /// `vocab` are dropped by `tokenize`, the same as they are on the espeak
+    /// path; nothing needs validating first.
+    func synthesize(phonemes: String, voice: String = "af_heart", speed: Float = 1.0) -> Data? {
+        guard session != nil else {
+            print("[KokoroNative] No model loaded")
+            return nil
+        }
+        guard !phonemes.isEmpty else {
+            print("[KokoroNative] Empty phonemes")
+            return nil
+        }
+
+        let startTime = CFAbsoluteTimeGetCurrent()
+
+        if phonemes.count <= Self.maxPhonemeLength {
+            return synthesizeChunk(phonemes: phonemes, voice: voice, speed: speed, startTime: startTime)
+        }
+
+        print("[KokoroNative] Phonemes too long (\(phonemes.count)), splitting into chunks")
+        return render(phonemeChunkPlan(phonemes), voice: voice, speed: speed, startTime: startTime)
+    }
+
+    /// Synthesise a plan and join it, whichever plan made it.
+    private func render(_ chunks: [String], voice: String, speed: Float, startTime: CFAbsoluteTime) -> Data? {
         var allPCM = [Int16]()
 
         for chunk in chunks {
@@ -455,6 +488,34 @@ class KokoroNative {
                 current = ""
             }
             current += current.isEmpty ? phonemes : " " + phonemes
+        }
+        if !current.isEmpty { chunks.append(current) }
+        return chunks
+    }
+
+    /// The same packing for phonemes that arrived already phonemised.
+    ///
+    /// There are no sentences to pack here -- punctuation may not even be
+    /// present -- so the unit is a word, and a word is what lies between
+    /// spaces. A single word over the limit is dropped rather than cut, for
+    /// the reason `chunkPlan` drops a sentence: a seam inside one would be
+    /// heard, and nothing that long is a word.
+    ///
+    /// Internal so it can be tested; see `chunkPlan`.
+    func phonemeChunkPlan(_ phonemes: String) -> [String] {
+        var chunks: [String] = []
+        var current = ""
+
+        for word in phonemes.split(separator: " ") {
+            if word.count > Self.maxPhonemeLength {
+                print("[KokoroNative] Skipping oversized phoneme run (\(word.count))")
+                continue
+            }
+            if !current.isEmpty && current.count + 1 + word.count > Self.maxPhonemeLength {
+                chunks.append(current)
+                current = ""
+            }
+            current += current.isEmpty ? String(word) : " " + word
         }
         if !current.isEmpty { chunks.append(current) }
         return chunks

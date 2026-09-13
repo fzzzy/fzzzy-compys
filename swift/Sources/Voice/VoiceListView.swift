@@ -42,6 +42,112 @@ public struct VoiceListView: View {
             + "and sleeps with the Fishes.",
     ]
 
+    /// A phrase VMCO stored as sound rather than as words.
+    ///
+    /// MacinTalk took either English or phonemes, and a program that wanted
+    /// to be sure of a pronunciation stored the phonemes -- which is why a
+    /// program full of talk contains no English at all. `macinTalk` is the
+    /// string as it sits in the resource fork; `ipa` is that string read
+    /// back by `~/srcnew/macintalk-decode --ipa`; `text` is what it means,
+    /// for the system voice, which has no way to be told.
+    public struct Pronunciation: Hashable, Sendable {
+        public let text: String
+        public let macinTalk: String
+        public let ipa: String
+
+        public init(text: String, macinTalk: String, ipa: String) {
+            self.text = text
+            self.macinTalk = macinTalk
+            self.ipa = ipa
+        }
+    }
+
+    /// The phrases VMCO wrote itself, spoken the way it spelled them.
+    ///
+    /// Half of the table is songs and is not here. These are the program's
+    /// own lines, plus the two traditional ones, and they are the useful
+    /// half anyway: they are what a 1986 author typed when he wanted a
+    /// particular sound out of a synthesiser, so they carry stress marks
+    /// ("dˈeɪ"), a deliberate mispronunciation of Macintosh,
+    /// and in "tʌnzz" a doubled consonant no phonemiser would ever
+    /// produce. Text could not ask for any of it.
+    ///
+    /// Kept beside `secretPhrases` rather than folded into it: these say
+    /// the same kind of thing, but they go down a different road to the
+    /// voice, and the point of having them is to exercise that road.
+    public static let secretPronunciations: [Pronunciation] = [
+        Pronunciation(
+            text: "This is V M C.",
+            macinTalk: "DHIHS IHZ VIY EHM SIY",
+            ipa: "ðɪs ɪz viː ɛm siː."),
+        Pronunciation(
+            text: "Version one point two.",
+            macinTalk: "VERZHAXN WAXN POYNT TUW",
+            ipa: "vɜːʒən wən pɔɪnt tuː."),
+        Pronunciation(
+            text: "V M C O.",
+            macinTalk: "VIY4 EHM SIY2 OW1",
+            ipa: "vˈiː ɛm sˌiː ˈoʊ."),
+        Pronunciation(
+            text: "Welcome to Macintosh.",
+            macinTalk: "WEH1LKAH1M TUX MAE4K INTAA1SH",
+            ipa: "wˈɛlkˈʌm tʊ mˈæk Intˈɑːʃ."),
+        Pronunciation(
+            text: "Hope you've got everything backed up.",
+            macinTalk: "/HOWP YUWV GAAT EHVRIY THIHNX BAEKD AXP",
+            ipa: "hoʊp juːv ɡɑːt ɛvɹiː θɪŋ bækd əp."),
+        Pronunciation(
+            text: "There's an Al Davis who wants to speak to you.",
+            macinTalk: "THEHRZ EHN AELX DEYVIHS /HUW WAANTS TUW SPIYK TUW YUW",
+            ipa: "θɛɹz ɛn æl deɪvɪs huː wɑːnts tuː spiːk tuː juː."),
+        Pronunciation(
+            text: "I'll take mine without anchovies.",
+            macinTalk: "AYL TEYK MAYN WIHDHAWT AE4NCHOWVIYZ",
+            ipa: "aɪl teɪk maɪn wɪðaʊt ˈænʧoʊviːz."),
+        Pronunciation(
+            text: "And happy Flag Day.",
+            macinTalk: "EHND /HAE1PIY FLAE4G DEY1",
+            ipa: "ɛnd hˈæpiː flˈæɡ dˈeɪ."),
+        Pronunciation(
+            text: "And happy Groundhog Day.",
+            macinTalk: "AEND /HAE1PIY GRAW5ND/HAA1G DEY1",
+            ipa: "ænd hˈæpiː ɡɹˈaʊndhˈɑːɡ dˈeɪ."),
+        Pronunciation(
+            text: "And happy Labor Day.",
+            macinTalk: "EHND /HAE4PIY LEY1BER DEY2",
+            ipa: "ɛnd hˈæpiː lˈeɪbɜː dˌeɪ."),
+        Pronunciation(
+            text: "And happy Mother's Day.",
+            macinTalk: "AEND /HAE1PIY MAH9DHERZ DEY1",
+            ipa: "ænd hˈæpiː mˈʌðɜːz dˈeɪ."),
+        Pronunciation(
+            text: "Washington's real birthday.",
+            macinTalk: "WAA2SHIHNX TAHNZZ RIY4AXL BER2THDEY",
+            ipa: "wˌɑːʃɪŋ tʌnzz ɹˈiːəl bˌɜːθdeɪ."),
+        Pronunciation(
+            text: "But you should be in bed.",
+            macinTalk: "BAHT YUW1 SHUHD BIY IHN BEH3D",
+            ipa: "bʌt jˈuː ʃʊd biː ɪn bˈɛd."),
+        Pronunciation(
+            text: "Happy birthday to you.",
+            macinTalk: "/HAEPIY BERTHDEY TUW4 YUW",
+            ipa: "hæpiː bɜːθdeɪ tˈuː juː."),
+        Pronunciation(
+            text: "Fee fie foe fum.",
+            macinTalk: "FIY FAY FOW FAXM",
+            ipa: "fiː faɪ foʊ fəm."),
+        Pronunciation(
+            text: "He he ha ha ho ho ha ha.",
+            macinTalk: "/HIY /HIY /HAA /HAA /HOW /HOW /HAA /HAA",
+            ipa: "hiː hiː hɑː hɑː hoʊ hoʊ hɑː hɑː."),
+    ]
+
+    /// What Test Pronunciation says.
+    public static let testPronunciation = Pronunciation(
+        text: secretPronunciations.map(\.text).joined(separator: " "),
+        macinTalk: secretPronunciations.map(\.macinTalk).joined(separator: " "),
+        ipa: secretPronunciations.map(\.ipa).joined(separator: " "))
+
     /// What Test Voice says: the lot.
     ///
     /// Long enough to be worth listening to, and it exercises everything
@@ -114,8 +220,21 @@ public struct VoiceListView: View {
                         .foregroundColor(.secondary)
                 }
 
-                Button("Test Voice") {
-                    voiceManager.speak(Self.testPhrase)
+                HStack(spacing: 8) {
+                    Button("Test Voice") {
+                        voiceManager.speak(Self.testPhrase)
+                    }
+                    // Straight to the model in IPA, with no phonemiser in
+                    // between -- which is the only way to hear what VMCO
+                    // actually sounded like, and the only way to say
+                    // anything espeak would get wrong.
+                    Button("Test Pronunciation") {
+                        voiceManager.speak(phonemes: Self.testPronunciation.ipa,
+                                           text: Self.testPronunciation.text)
+                    }
+                    .disabled(!voiceManager.kokoroAvailable)
+                    .help("Speaks VMCO's own phonemes as IPA. Kokoro only; "
+                          + "the system voice cannot be told a pronunciation.")
                 }
                 .buttonStyle(.bordered)
             }
