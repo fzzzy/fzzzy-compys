@@ -20,7 +20,7 @@ CURL := curl -fsSL --retry 3
 .PHONY: all bootstrap checksums verify models clean
 all: bootstrap
 
-bootstrap: checksums $(FRAMEWORKS)/onnxruntime.xcframework $(FRAMEWORKS)/espeak_ng.xcframework Sources/VoiceSupport/espeak-ng-data
+bootstrap: checksums $(FRAMEWORKS)/onnxruntime.xcframework $(FRAMEWORKS)/espeak_ng.xcframework Sources/Voice/espeak-ng-data
 	@echo "bootstrap: ready"
 
 # Everything already downloaded, checked on every run rather than only when
@@ -90,7 +90,7 @@ $(FRAMEWORKS)/espeak_ng.xcframework: $(BUILD)/espeakng
 # The data espeak-ng reads its phoneme rules out of. A package resource, so
 # Bundle.module finds it and nobody has to guess at a Python site-packages
 # directory the way Claude Browse does.
-Sources/VoiceSupport/espeak-ng-data: $(BUILD)/espeakng
+Sources/Voice/espeak-ng-data: $(BUILD)/espeakng
 	@mkdir -p $(dir $@) && rm -rf $@
 	@cp -R $</espeakng_loader/espeak-ng-data $@
 
@@ -105,7 +105,7 @@ verify: bootstrap
 		otool -D $$lib | tail -1 | grep -q "^@rpath/" \
 			|| { echo "$$lib is not @rpath-relative"; fail=1; }; \
 	done; \
-	test -d Sources/VoiceSupport/espeak-ng-data || { echo "espeak-ng-data missing"; fail=1; }; \
+	test -d Sources/Voice/espeak-ng-data || { echo "espeak-ng-data missing"; fail=1; }; \
 	test $$fail -eq 0 && echo "verify: arm64, self-contained, relocatable"
 
 # --- the weights --------------------------------------------------------
@@ -116,4 +116,4 @@ models:
 	@echo "models: in $(MODELS_DIR)"
 
 clean:
-	rm -rf $(VENDOR) $(FRAMEWORKS) Sources/VoiceSupport/espeak-ng-data
+	rm -rf $(VENDOR) $(FRAMEWORKS) Sources/Voice/espeak-ng-data

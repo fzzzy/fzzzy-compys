@@ -1,3 +1,4 @@
 vendor/
 Frameworks/
-Sources/VoiceSupport/espeak-ng-data/
+Sources/Voice/espeak-ng-data/
+.build/
