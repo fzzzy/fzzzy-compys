@@ -9,8 +9,14 @@ import SwiftUI
 import AVFoundation
 
 public struct VoiceListView: View {
-    @ObservedObject var voiceManager = VoiceManager.shared
+    @ObservedObject var voiceManager: VoiceManager
     @State private var searchText = ""
+
+    /// The shared manager unless told otherwise, so that the common case is
+    /// `VoiceListView()` and a test or a preview can still hand it one.
+    public init(voiceManager: VoiceManager = .shared) {
+        self.voiceManager = voiceManager
+    }
 
     var filteredVoices: [AVSpeechSynthesisVoice] {
         if searchText.isEmpty {
