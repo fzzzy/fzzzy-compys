@@ -72,7 +72,9 @@ export async function toolsToRealtimeTools(
       parameters: zodSchema,
       execute,
     })
-    ;(t as any).execute = execute
+    // The SDK's tool object does not declare `execute`; this puts it there
+    // for the caller that looks for it.
+    ;(t as unknown as { execute: typeof execute }).execute = execute
     return t
   })
 }
@@ -104,6 +106,28 @@ export interface UseOpenAIRealtimeOptions {
  * Returns reactive state and connect/disconnect/toggle methods.
  * Automatically disconnects when the component unmounts.
  */
+/**
+ * The tool call out of an agent_tool_start or agent_tool_end.
+ *
+ * The SDK types `details.toolCall` as `protocol.ToolCallItem`, a union whose
+ * members carry `callId` and `id` -- not `arguments` and `itemId`, which is
+ * what this file has always read. One of the two is wrong and only a live
+ * session can say which: either the realtime transport really does hand over
+ * an item with these fields and the published type is narrower than the
+ * thing, or `itemId` has been `undefined` all along and every tool call has
+ * been filed in the map under the same key.
+ *
+ * Asserted here rather than spread through four call sites, so that the
+ * question is asked once and in writing. It was previously `any` at each of
+ * them, which asked it nowhere.
+ */
+function made(details: { toolCall: unknown }): {
+  arguments?: string
+  itemId: string
+} {
+  return details.toolCall as { arguments?: string; itemId: string }
+}
+
 export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
   const connected = ref(false)
   const connecting = ref(false)
@@ -183,12 +207,12 @@ export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
       // Wire up transcript and tool callbacks via transport events
       const toolCallElements = new Map<string, HTMLElement>()
 
-      session.on('transport_event', (event: any) => {
+      session.on('transport_event', (event) => {
         if (
           event.type === 'response.audio_transcript.delta' &&
           options.onTranscriptDelta
         ) {
-          options.onTranscriptDelta(event.delta)
+          options.onTranscriptDelta(event.delta ?? '')
         } else if (
           event.type === 'response.audio_transcript.done' &&
           options.onTranscriptDone
@@ -199,37 +223,33 @@ export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
             'conversation.item.input_audio_transcription.completed' &&
           options.onInputTranscript
         ) {
-          options.onInputTranscript(event.transcript)
+          options.onInputTranscript(event.transcript ?? '')
         }
       })
 
       if (options.onToolCall) {
-        session.on(
-          'agent_tool_start',
-          (_ctx: any, _agent: any, t: any, details: any) => {
-            let args: Record<string, unknown> = {}
-            try {
-              args = JSON.parse(details.toolCall.arguments || '{}')
-            } catch {
-              /* ignore */
-            }
-            const el = options.onToolCall!(t.name, args)
-            toolCallElements.set(details.toolCall.itemId, el)
+        session.on('agent_tool_start', (_ctx, _agent, t, details) => {
+          const call = made(details)
+          let args: Record<string, unknown> = {}
+          try {
+            args = JSON.parse(call.arguments || '{}')
+          } catch {
+            /* ignore */
           }
-        )
+          const el = options.onToolCall!(t.name, args)
+          toolCallElements.set(call.itemId, el)
+        })
       }
 
       if (options.onToolResult || options.onToolError) {
-        session.on(
-          'agent_tool_end',
-          (_ctx: any, _agent: any, _t: any, result: string, details: any) => {
-            const el = toolCallElements.get(details.toolCall.itemId)
-            if (el && options.onToolResult) {
-              options.onToolResult(el, result)
-            }
-            toolCallElements.delete(details.toolCall.itemId)
+        session.on('agent_tool_end', (_ctx, _agent, _t, result, details) => {
+          const call = made(details)
+          const el = toolCallElements.get(call.itemId)
+          if (el && options.onToolResult) {
+            options.onToolResult(el, result)
           }
-        )
+          toolCallElements.delete(call.itemId)
+        })
       }
 
       if (options.onLevel) {

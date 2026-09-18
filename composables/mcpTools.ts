@@ -76,7 +76,7 @@ export class McpTools implements Tools {
       (t: { name: string; description?: string; inputSchema: unknown }) => {
         const rawSchema = t.inputSchema as {
           type: string
-          properties?: Record<string, any>
+          properties?: Record<string, ToolParameter>
           required?: string[]
         } | null
         const filtered: ToolParameter = {

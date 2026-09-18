@@ -14,8 +14,11 @@
 
 import { ref, readonly, onUnmounted } from 'vue'
 import {
+  EndSensitivity,
   GoogleGenAI,
   Modality,
+  StartSensitivity,
+  type Tool,
   type Session,
   type LiveServerMessage,
 } from '@google/genai'
@@ -275,14 +278,14 @@ export class GeminiRealtimeSession {
         },
         tools:
           functionDeclarations.length > 0
-            ? ([{ functionDeclarations }] as any)
+            ? ([{ functionDeclarations }] as Tool[])
             : undefined,
         outputAudioTranscription: {},
         realtimeInputConfig: {
           automaticActivityDetection: {
             disabled: false,
-            startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH' as any,
-            endOfSpeechSensitivity: 'END_SENSITIVITY_LOW' as any,
+            startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
+            endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
             silenceDurationMs: 300,
           },
         },
@@ -403,7 +406,9 @@ export class GeminiRealtimeSession {
   }
 
   private handleSDKMessage(msg: LiveServerMessage): void {
-    const msgKeys = Object.keys(msg).filter((k) => (msg as any)[k] != null)
+    const msgKeys = Object.entries(msg)
+      .filter(([, value]) => value != null)
+      .map(([key]) => key)
     if (msgKeys.length > 0 && !msgKeys.every((k) => k === 'serverContent')) {
       console.log(
         '[MSG keys]',
@@ -440,8 +445,7 @@ export class GeminiRealtimeSession {
       }
     }
 
-    const outputTranscription = (msg.serverContent as any)?.outputTranscription
-      ?.text
+    const outputTranscription = msg.serverContent?.outputTranscription?.text
     if (outputTranscription) {
       this.outputTranscriptBuffer += outputTranscription
       this.callbacks.onTranscriptDelta(outputTranscription)
@@ -460,9 +464,20 @@ export class GeminiRealtimeSession {
     }
 
     // Handle tool calls
-    const toolCall = (msg as any).toolCall
+    const toolCall = msg.toolCall
     if (toolCall?.functionCalls) {
-      this.handleToolCalls(toolCall.functionCalls)
+      // Every field of the SDK's FunctionCall is optional, and this code has
+      // always assumed all three are there -- which for a call the model
+      // actually made they are. Asserted rather than defaulted so that a
+      // missing one fails the same way it always has, instead of quietly
+      // becoming an empty name.
+      this.handleToolCalls(
+        toolCall.functionCalls as Array<{
+          id: string
+          name: string
+          args: Record<string, unknown>
+        }>
+      )
     }
   }
 
