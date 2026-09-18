@@ -18,10 +18,10 @@ prerequisite rather than a build step.
 `sources.mk` has the versions and hashes. Two of them were chosen by finding
 out what was already working rather than by picking a number:
 
-* **onnxruntime 1.23.2**, Microsoft's own macOS arm64 build. The dylib inside
+- **onnxruntime 1.23.2**, Microsoft's own macOS arm64 build. The dylib inside
   that archive is byte-for-byte the one Claude Browse has been running, which
   is how the version was settled. 35MB of it can now leave that repository.
-* **espeak-ng 1.52**, out of the `espeakng-loader` wheel rather than built
+- **espeak-ng 1.52**, out of the `espeakng-loader` wheel rather than built
   from source: a fixed artefact with a published hash, and its
   `espeak-ng-data` is byte-identical to the copy Claude Browse uses, which is
   where that directory came from in the first place.
@@ -41,11 +41,11 @@ is exactly what this is for. A mismatch removes the file and stops.
 
 `make verify` then asserts, of everything assembled:
 
-* `arm64` and nothing else. Wrong-architecture dylibs are the trap here: they
+- `arm64` and nothing else. Wrong-architecture dylibs are the trap here: they
   link, they install, and they fail at run time.
-* no `/opt/homebrew` or `/usr/local/lib` in any load command, so what builds
+- no `/opt/homebrew` or `/usr/local/lib` in any load command, so what builds
   here is not quietly using something only this machine has.
-* `@rpath`-relative install names, without which embedding does not work.
+- `@rpath`-relative install names, without which embedding does not work.
 
 ## The weights
 
@@ -104,7 +104,7 @@ after it. Test Voice says one of them at random, and shows which.
 
 The concurrency audit. Swift 6 rejects `static let shared` on a class that is
 not `Sendable`, and the target asks for Swift 5 language mode rather than
-paper over it. The honest fixes -- `@MainActor`, or an actor -- change *when*
+paper over it. The honest fixes -- `@MainActor`, or an actor -- change _when_
 its work happens, which is not a thing to do blind to something that decodes
 audio on a background queue. Its own job, with the weights present to test
 against.

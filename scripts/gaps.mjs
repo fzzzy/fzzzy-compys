@@ -98,12 +98,15 @@ function blocks(source) {
       open = null
     }
   })
-  return found.length > 0 ? found : [{ kind: 'script', from: 1, to: lines.length }]
+  return found.length > 0
+    ? found
+    : [{ kind: 'script', from: 1, to: lines.length }]
 }
 
 const map = libCoverage.createCoverageMap({})
 for (const n of fs.readdirSync(dir)) {
-  if (n.endsWith('.json')) map.merge(JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')))
+  if (n.endsWith('.json'))
+    map.merge(JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')))
 }
 const out = await createSourceMapStore().transformCoverage(map)
 const remapped = out.map ?? out
@@ -115,7 +118,8 @@ for (const file of remapped.files().sort()) {
   const source = fs.readFileSync(file, 'utf8')
   const lines = source.split('\n')
   const where = blocks(source)
-  const kindAt = (line) => where.find((b) => line >= b.from && line <= b.to)?.kind ?? 'script'
+  const kindAt = (line) =>
+    where.find((b) => line >= b.from && line <= b.to)?.kind ?? 'script'
   const show = (n) => (lines[n - 1] ?? '').trim().slice(0, 48)
 
   // Everything uncovered, whichever half of the file it is in and whichever
@@ -182,4 +186,8 @@ for (const file of remapped.files().sort()) {
     console.log(`            ${show(f.line)}`)
   }
 }
-console.log(gaps === 0 ? '\nNothing untested.' : `\n${gaps} untested place${gaps === 1 ? '' : 's'}.`)
+console.log(
+  gaps === 0
+    ? '\nNothing untested.'
+    : `\n${gaps} untested place${gaps === 1 ? '' : 's'}.`
+)
