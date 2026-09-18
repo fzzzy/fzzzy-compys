@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /**
- * What is untested, asked the right way for each half of a component.
+ * What is untested, and where.
  *
- * Here rather than copied into each project, because it is the same in all
- * of them. Run it from a project root once the tests have written their
- * counters, or hand it the directory:
+ * Run it from a project root once the tests have written their counters, or
+ * hand it the directory:
  *
  *     node src/fzzzy-compys/scripts/gaps.mjs
  *     node src/fzzzy-compys/scripts/gaps.mjs ../.nyc_output
@@ -13,23 +12,30 @@
  * consuming project rather than carrying its own: they have to agree with
  * whatever wrote the coverage, and the consumer is what decides that.
  *
- * A `.vue` file is two languages in one and they fail differently.
+ * It reports every kind of hole istanbul counts -- statements, branches and
+ * functions -- because those are what the thresholds enforce. A report that
+ * asks about only some of them can print "Nothing untested" while the check
+ * beside it fails on a branch, which is worse than no report at all: it is a
+ * report that lies.
  *
- * In `<script>`, a statement is the unit: either it ran or it did not, and
- * an uncovered statement is a thing you can go and write a test for. A
- * statement rather than a line because two of them can share a line, and the
- * coarser question would then miss one.
+ * But only the outermost hole in any one place. A function that was never
+ * called contains statements that never ran and branches never taken, and
+ * listing all of them is one hole reported twenty times -- so anything whose
+ * line falls inside something already reported is left out, functions first,
+ * then branches, then statements.
  *
- * In `<template>`, a line is the wrong unit. Most template lines compile to
- * render code that always runs -- `<div>` is executed whenever the component
- * renders -- so counting them tells you nothing and dilutes everything. And
- * the lines that *do* represent untested behaviour are invisible as lines:
- * a `v-else` that never renders has no line entry at all, only a branch that
- * was never taken. Same for a handler nobody fired, which is a function that
- * was never called.
+ * That rule is also what makes a `.vue` file readable, which used to need a
+ * rule of its own. A template compiles to a render function, and most of what
+ * it compiles to always runs -- `<div>` executes whenever the component
+ * renders. The template lines that *do* mean something untested are a
+ * `v-else` that never rendered, which is a branch, and a handler nobody
+ * pressed or a `v-for` body over an empty list, which are functions. The
+ * statements inside those sit within them and drop out on their own. Nothing
+ * here has to know which half of the file it is looking at to get that right.
  *
- * So: lines for script, branches and functions for template. Both come from
- * the same coverage; this only asks each half the question it can answer.
+ * The one thing the block still decides is wording: an uncovered function in
+ * a template is a handler or a slot and has no name worth printing, and in a
+ * script it has a name and that name is the whole of what you need to know.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -67,6 +73,15 @@ if (!found || !fs.existsSync(found.dir)) {
 }
 const { dir, root } = found
 
+/** How a never-taken branch of each kind is worth describing. */
+const BRANCHES = {
+  'default-arg': 'default value never needed',
+  'binary-expr': 'one side of &&, || or ?? never evaluated',
+  'cond-expr': 'one side of a conditional never taken',
+  if: 'one way through an if never taken',
+  switch: 'a case never reached',
+}
+
 /** Where each block of an SFC begins and ends. A plain file is all script. */
 function blocks(source) {
   const lines = source.split('\n')
@@ -103,40 +118,63 @@ for (const file of remapped.files().sort()) {
   const kindAt = (line) => where.find((b) => line >= b.from && line <= b.to)?.kind ?? 'script'
   const show = (n) => (lines[n - 1] ?? '').trim().slice(0, 48)
 
+  // Everything uncovered, whichever half of the file it is in and whichever
+  // of the three counters noticed. `rank` is what survives when two of them
+  // notice the same hole: the function that was never called says more than
+  // the statements inside it that consequently never ran.
   const found = []
-
-  // Script: a statement that never ran.
-  for (const [id, count] of Object.entries(data.s)) {
-    if (count !== 0) continue
-    const line = data.statementMap[id].start.line
-    if (kindAt(line) !== 'script') continue
-    found.push({ line, what: 'statement never run' })
+  const add = (rank, loc, what) => {
+    const line = loc.start.line
+    found.push({ rank, line, to: Math.max(loc.end?.line ?? line, line), what })
   }
 
-  // Template: a branch never taken, or a handler never called.
+  for (const [id, n] of Object.entries(data.f)) {
+    if (n !== 0) continue
+    const fn = data.fnMap[id]
+    const where = kindAt((fn.decl ?? fn.loc).start.line)
+    add(
+      0,
+      fn.decl ?? fn.loc,
+      where === 'template'
+        ? 'never called (handler or slot)'
+        : `${fn.name} never called`
+    )
+    // The body, so that everything inside an uncovered function drops out.
+    found[found.length - 1].to = Math.max(
+      found[found.length - 1].to,
+      fn.loc.end?.line ?? found[found.length - 1].to
+    )
+  }
+
   for (const [id, counts] of Object.entries(data.b)) {
     const branch = data.branchMap[id]
     counts.forEach((n, i) => {
       if (n !== 0) return
-      const loc = branch.locations?.[i]
-      const line = loc?.start?.line
-      if (line === undefined || kindAt(line) !== 'template') return
-      found.push({ line, what: `${branch.type} never taken` })
+      const loc = branch.locations?.[i] ?? branch.loc
+      if (!loc?.start) return
+      add(1, loc, BRANCHES[branch.type] ?? `${branch.type} never taken`)
     })
   }
-  for (const [id, n] of Object.entries(data.f)) {
-    if (n !== 0) continue
-    const fn = data.fnMap[id]
-    const line = (fn.decl ?? fn.loc).start.line
-    if (kindAt(line) !== 'template') continue
-    found.push({ line, what: 'never called (handler or slot)' })
+
+  for (const [id, count] of Object.entries(data.s)) {
+    if (count !== 0) continue
+    add(2, data.statementMap[id], 'statement never run')
   }
 
-  if (found.length === 0) continue
-  gaps += found.length
+  // Outermost first: by kind, then down the file, then widest of the ones
+  // that start together.
+  found.sort((a, b) => a.rank - b.rank || a.line - b.line || b.to - a.to)
+  const kept = []
+  for (const gap of found) {
+    if (kept.some((k) => gap.line >= k.line && gap.line <= k.to)) continue
+    kept.push(gap)
+  }
+
+  if (kept.length === 0) continue
+  gaps += kept.length
   console.log(path.relative(root, file))
   const seen = new Set()
-  for (const f of found.sort((a, b) => a.line - b.line)) {
+  for (const f of kept.sort((a, b) => a.line - b.line)) {
     const key = `${f.line}:${f.what}`
     if (seen.has(key)) continue
     seen.add(key)
