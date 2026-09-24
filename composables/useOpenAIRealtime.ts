@@ -194,7 +194,7 @@ export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
       })
 
       const session = new RealtimeSession(agent, {
-        model: options.model ?? 'gpt-realtime-1.5',
+        model: options.model ?? 'gpt-realtime-2.1',
       })
 
       session.on('error', (e: unknown) => {
