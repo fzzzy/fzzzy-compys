@@ -1,11 +1,82 @@
-import { Marked, type Token, type TokensList } from 'marked'
+import {
+  Marked,
+  type MarkedExtension,
+  type Token,
+  type Tokens,
+  type TokensList,
+} from 'marked'
 import { markedHighlight } from 'marked-highlight'
+import markedKatex from 'marked-katex-extension'
 import hljs from 'highlight.js/lib/common'
+import katex, { type KatexOptions } from 'katex'
 import DOMPurify from 'dompurify'
 import 'highlight.js/styles/github.css'
+import 'katex/dist/katex.min.css'
+
+// Math that will not render shows as its source, in red, rather than
+// failing the reply; and it comes with MathML, which a screen reader reads.
+const KATEX: KatexOptions = { throwOnError: false, output: 'htmlAndMathml' }
+
+interface MathToken extends Tokens.Generic {
+  text: string
+  displayMode: boolean
+}
+
+function renderMath(token: Tokens.Generic): string {
+  const math = token as MathToken
+  return katex.renderToString(math.text, {
+    ...KATEX,
+    displayMode: math.displayMode,
+  })
+}
+
+// LaTeX's own delimiters, which models write as often as dollars: \(...\)
+// inline, \[...\] displayed. (marked-katex-extension knows only dollars.)
+// A \[ that opens a line is a block of its own; one in a sentence is
+// displayed where it stands.
+const latexDelimiters: MarkedExtension = {
+  extensions: [
+    {
+      name: 'latexBlock',
+      level: 'block',
+      tokenizer(src) {
+        const match = /^\\\[([^]+?)\\\][ \t]*(?:\n|$)/.exec(src)
+        if (!match) return undefined
+        return {
+          type: 'latexBlock',
+          raw: match[0],
+          text: match[1]!.trim(),
+          displayMode: true,
+        }
+      },
+      renderer: (token) => renderMath(token) + '\n',
+    },
+    {
+      name: 'latexInline',
+      level: 'inline',
+      start(src) {
+        const index = src.search(/\\[([]/)
+        return index < 0 ? undefined : index
+      },
+      tokenizer(src) {
+        const match = /^\\\(([^]+?)\\\)|^\\\[([^]+?)\\\]/.exec(src)
+        if (!match) return undefined
+        return {
+          type: 'latexInline',
+          raw: match[0],
+          text: (match[1] ?? match[2])!.trim(),
+          displayMode: match[2] !== undefined,
+        }
+      },
+      renderer: renderMath,
+    },
+  ],
+}
 
 // Markdown as a model writes it: GitHub's flavour, tables included, with
-// code coloured by highlight.js where the fence names a language it knows.
+// code coloured by highlight.js where the fence names a language it knows,
+// and math typeset by KaTeX. Dollars only as Markdown with math has them:
+// $x$ set off by spaces or punctuation, so prices are left alone.
 const markdown = new Marked(
   markedHighlight({
     emptyLangClass: 'hljs',
@@ -14,7 +85,9 @@ const markdown = new Marked(
       const language = hljs.getLanguage(lang) ? lang : 'plaintext'
       return hljs.highlight(code, { language }).value
     },
-  })
+  }),
+  markedKatex(KATEX),
+  latexDelimiters
 )
 
 // What a model writes is not trusted: marked passes HTML through as it is,
