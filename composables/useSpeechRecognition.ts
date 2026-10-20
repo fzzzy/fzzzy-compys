@@ -13,7 +13,11 @@ import { ref } from 'vue'
  * partial copy, is worse than either on its own.
  */
 interface Heard {
-  readonly results: ArrayLike<ArrayLike<{ readonly transcript: string }>>
+  // The first result this event says anything new of
+  readonly resultIndex?: number
+  readonly results: ArrayLike<
+    ArrayLike<{ readonly transcript: string }> & { readonly isFinal?: boolean }
+  >
 }
 
 interface Failed {
@@ -51,6 +55,10 @@ export interface ListenOptions {
   // Call back as the words are heard, with the transcript so far, rather
   // than once at the end
   interim?: boolean
+  // Listen until stopped, rather than to the first pause: each thing said
+  // is handed over by itself once it is final, and the recogniser, which
+  // ends of its own accord now and then, is started again
+  continuous?: boolean
 }
 
 export function useSpeechRecognition() {
@@ -58,6 +66,8 @@ export function useSpeechRecognition() {
   const isSupported = ref(recogniserClass() !== undefined)
 
   let recognition: Recogniser | null = null
+  // Whether listening goes on until stop() says otherwise
+  let continuing = false
 
   function start(
     onResult: (transcript: string) => void,
@@ -76,8 +86,9 @@ export function useSpeechRecognition() {
     const made = recogniserClass()
     if (!made) return
     recognition = new made()
-    recognition.continuous = false
-    recognition.interimResults = options.interim ?? false
+    continuing = options.continuous ?? false
+    recognition.continuous = continuing
+    recognition.interimResults = continuing ? false : (options.interim ?? false)
     recognition.lang = 'en-US'
 
     recognition.onstart = () => {
@@ -86,6 +97,15 @@ export function useSpeechRecognition() {
     }
 
     recognition.onresult = (event: Heard) => {
+      if (continuing) {
+        // Each new thing said, by itself, once it is final
+        for (let i = event.resultIndex ?? 0; i < event.results.length; i++) {
+          const result = event.results[i]
+          const said = result[0].transcript.trim()
+          if (result.isFinal !== false && said) onResult(said)
+        }
+        return
+      }
       // Every result so far, joined: with interim results on, what was heard
       // arrives in pieces, and the caller is handed the whole of it each time
       const transcript = Array.from(event.results, (r) => r[0].transcript).join(
@@ -95,12 +115,26 @@ export function useSpeechRecognition() {
       onResult(transcript)
     }
 
+    // Started again, going on, after a pause or a failure
+    const listening = recognition
+    const again = () => {
+      if (continuing && recognition === listening) listening.start()
+    }
+
     recognition.onerror = (event: Failed) => {
       console.error('[SpeechRecognition] Error:', event.error)
+      if (continuing && event.error !== 'aborted') {
+        setTimeout(again, 500)
+        return
+      }
       isListening.value = false
     }
 
     recognition.onend = () => {
+      if (continuing && recognition === listening) {
+        again()
+        return
+      }
       isListening.value = false
       console.log('[SpeechRecognition] Stopped listening')
     }
@@ -109,6 +143,7 @@ export function useSpeechRecognition() {
   }
 
   function stop() {
+    continuing = false
     if (recognition) {
       recognition.stop()
       recognition = null

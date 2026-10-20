@@ -24,22 +24,25 @@ import {
 } from '@google/genai'
 import type { Tools, LiveSession } from './tools'
 
-export interface RealtimeCallbacks {
+// A tool call is told of as it starts, and whatever onToolCall returns for it
+// -- an element it drew, or an id of its own -- is handed back with its
+// result or its error, to say which call that was
+export interface RealtimeCallbacks<Handle = HTMLElement> {
   onTranscriptDelta: (text: string) => void
   onTranscriptDone: () => void
   onInputTranscript: (text: string) => void
   onStatus: (text: string) => void
   onLevel: (level: number) => void
-  onToolCall?: (name: string, args: Record<string, unknown>) => HTMLElement
-  onToolResult?: (el: HTMLElement, result: string) => void
-  onToolError?: (el: HTMLElement, error: string) => void
+  onToolCall?: (name: string, args: Record<string, unknown>) => Handle
+  onToolResult?: (handle: Handle, result: string) => void
+  onToolError?: (handle: Handle, error: string) => void
   onWavReady?: (blob: Blob, durationSecs: number) => void
 }
 
-export interface UseGeminiRealtimeOptions {
+export interface UseGeminiRealtimeOptions<Handle = HTMLElement> {
   tools: Tools
   liveSession: LiveSession
-  callbacks: RealtimeCallbacks
+  callbacks: RealtimeCallbacks<Handle>
   systemInstruction: string
   voice?: string
 }
@@ -50,14 +53,16 @@ export interface UseGeminiRealtimeOptions {
  * Returns reactive state and connect/disconnect/toggle methods.
  * Automatically disconnects when the component unmounts.
  */
-export function useGeminiRealtime(options: UseGeminiRealtimeOptions) {
+export function useGeminiRealtime<Handle = HTMLElement>(
+  options: UseGeminiRealtimeOptions<Handle>
+) {
   const connected = ref(false)
   const connecting = ref(false)
   const status = ref('')
 
-  let session: GeminiRealtimeSession | null = null
+  let session: GeminiRealtimeSession<Handle> | null = null
 
-  const wrappedCallbacks: RealtimeCallbacks = {
+  const wrappedCallbacks: RealtimeCallbacks<Handle> = {
     ...options.callbacks,
     onStatus: (text: string) => {
       status.value = text
@@ -208,14 +213,14 @@ function base64ToArrayBuffer(base64: string): ArrayBuffer {
 // ============================================================================
 // Main session class
 // ============================================================================
-export class GeminiRealtimeSession {
+export class GeminiRealtimeSession<Handle = HTMLElement> {
   private session: Session | null = null
   private audioContext: AudioContext | null = null
   private playbackContext: AudioContext | null = null
   private scriptProcessor: ScriptProcessorNode | null = null
   private audioStreamer: AudioStreamer | null = null
   private mediaStream: MediaStream | null = null
-  private callbacks: RealtimeCallbacks
+  private callbacks: RealtimeCallbacks<Handle>
   private tools: Tools
   private liveSession: LiveSession
   private outputTranscriptBuffer = ''
@@ -223,7 +228,7 @@ export class GeminiRealtimeSession {
   private recordedSamples: Int16Array[] = []
 
   constructor(
-    callbacks: RealtimeCallbacks,
+    callbacks: RealtimeCallbacks<Handle>,
     tools: Tools,
     liveSession: LiveSession
   ) {
@@ -492,12 +497,13 @@ export class GeminiRealtimeSession {
 
     for (const call of functionCalls) {
       console.log('[Tool call]', call.name, call.args)
-      const toolEl = this.callbacks.onToolCall?.(call.name, call.args)
+      const handle = this.callbacks.onToolCall?.(call.name, call.args)
 
       try {
         const resultStr = await this.tools.invokeTool(call.name, call.args)
         console.log('[Tool result]', call.name, ':', resultStr.slice(0, 100))
-        if (toolEl) this.callbacks.onToolResult?.(toolEl, resultStr)
+        if (handle !== undefined)
+          this.callbacks.onToolResult?.(handle, resultStr)
 
         let response: Record<string, unknown>
         try {
@@ -513,7 +519,8 @@ export class GeminiRealtimeSession {
         })
       } catch (e) {
         console.error('[Tool error]', call.name, e)
-        if (toolEl) this.callbacks.onToolError?.(toolEl, String(e))
+        if (handle !== undefined)
+          this.callbacks.onToolError?.(handle, String(e))
         responses.push({
           id: call.id,
           name: call.name,

@@ -83,7 +83,10 @@ export async function toolsToRealtimeTools(
 // Vue composable
 // ============================================================================
 
-export interface UseOpenAIRealtimeOptions {
+// A tool call is told of as it starts, and whatever onToolCall returns for it
+// -- an element it drew, or an id of its own -- is handed back with its
+// result or its error, to say which call that was
+export interface UseOpenAIRealtimeOptions<Handle = HTMLElement> {
   tools: Tools
   liveSession: LiveSession
   instructions?: string
@@ -95,9 +98,9 @@ export interface UseOpenAIRealtimeOptions {
   onTranscriptDone?: () => void
   onInputTranscript?: (text: string) => void
   onStatus?: (text: string) => void
-  onToolCall?: (name: string, args: Record<string, unknown>) => HTMLElement
-  onToolResult?: (el: HTMLElement, result: string) => void
-  onToolError?: (el: HTMLElement, error: string) => void
+  onToolCall?: (name: string, args: Record<string, unknown>) => Handle
+  onToolResult?: (handle: Handle, result: string) => void
+  onToolError?: (handle: Handle, error: string) => void
 }
 
 /**
@@ -128,7 +131,9 @@ function made(details: { toolCall: unknown }): {
   return details.toolCall as { arguments?: string; itemId: string }
 }
 
-export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
+export function useOpenAIRealtime<Handle = HTMLElement>(
+  options: UseOpenAIRealtimeOptions<Handle>
+) {
   const connected = ref(false)
   const connecting = ref(false)
   const status = ref('')
@@ -205,7 +210,7 @@ export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
       await session.connect({ apiKey: token })
 
       // Wire up transcript and tool callbacks via transport events
-      const toolCallElements = new Map<string, HTMLElement>()
+      const toolCalls = new Map<string, Handle>()
 
       session.on('transport_event', (event) => {
         if (
@@ -236,19 +241,17 @@ export function useOpenAIRealtime(options: UseOpenAIRealtimeOptions) {
           } catch {
             /* ignore */
           }
-          const el = options.onToolCall!(t.name, args)
-          toolCallElements.set(call.itemId, el)
+          toolCalls.set(call.itemId, options.onToolCall!(t.name, args))
         })
       }
 
       if (options.onToolResult || options.onToolError) {
         session.on('agent_tool_end', (_ctx, _agent, _t, result, details) => {
           const call = made(details)
-          const el = toolCallElements.get(call.itemId)
-          if (el && options.onToolResult) {
-            options.onToolResult(el, result)
+          if (toolCalls.has(call.itemId) && options.onToolResult) {
+            options.onToolResult(toolCalls.get(call.itemId) as Handle, result)
           }
-          toolCallElements.delete(call.itemId)
+          toolCalls.delete(call.itemId)
         })
       }
 
