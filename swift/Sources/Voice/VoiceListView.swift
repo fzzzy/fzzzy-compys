@@ -50,7 +50,7 @@ public struct VoiceListView: View {
     /// to be sure of a pronunciation stored the phonemes -- which is why a
     /// program full of talk contains no English at all. `macinTalk` is the
     /// string as it sits in the resource fork; `ipa` is that string read
-    /// back by `~/srcnew/macintalk-decode --ipa`; `text` is what it means,
+    /// back by `~/srclab/vmco-macintalk/macintalk-decode --ipa`; `text` is what it means,
     /// for the system voice, which has no way to be told.
     public struct Pronunciation: Hashable, Sendable {
         public let text: String

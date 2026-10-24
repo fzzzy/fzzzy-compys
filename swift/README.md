@@ -93,7 +93,7 @@ another language, an unusual name, or -- which is what put it here --
 MacinTalk phoneme strings from 1986. `VoiceListView.secretPronunciations`
 holds forty-one, recovered from VMCO 1.5c (the Visual/Vocal MAUG Conferencing
 Utility, Bob Perez, 1986) on a Mac SE disk image and read back into IPA by
-`~/srcnew/macintalk-decode --ipa`. They make good test material precisely
+`~/srclab/vmco-macintalk/macintalk-decode --ipa`. They make good test material precisely
 because no phonemiser would produce them: a deliberately mispronounced
 "Macintosh", stress on syllables English would not stress, a doubled
 consonant in "Washington's" that is simply what the author typed, and ten
