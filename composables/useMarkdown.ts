@@ -6,7 +6,6 @@ import {
   type TokensList,
 } from 'marked'
 import { markedHighlight } from 'marked-highlight'
-import markedKatex from 'marked-katex-extension'
 import hljs from 'highlight.js/lib/common'
 import katex, { type KatexOptions } from 'katex'
 import DOMPurify from 'dompurify'
@@ -30,12 +29,72 @@ function renderMath(token: Tokens.Generic): string {
   })
 }
 
-// LaTeX's own delimiters, which models write as often as dollars: \(...\)
-// inline, \[...\] displayed. (marked-katex-extension knows only dollars.)
-// A \[ that opens a line is a block of its own; one in a sentence is
-// displayed where it stands.
-const latexDelimiters: MarkedExtension = {
+// Dollars, as Markdown with math has them -- the rules marked-katex-
+// extension had: $x$ inline and $$x$$ displayed, opening at the start or
+// after a space, and closing before a space, punctuation or the end, so a
+// price -- $5 and $10 -- is left alone; and $ or $$ on lines of their own
+// around a block. One or two, the same either side, and none empty
+const DOLLARS_INLINE =
+  /^(\${1,2})(?!\$)((?:\\.|[^\\\n])*?(?:\\.|[^\\\n$]))\1(?=[\s?!.,:？！。，：]|$)/
+const DOLLARS_BLOCK = /^(\${1,2})\n((?:\\[^]|[^\\])+?)\n\1(?:\n|$)/
+
+// Where a $ that may open inline math is, if one is: one at the start, or
+// after a space, that its rule takes
+function dollarsStart(src: string): number | undefined {
+  let at = 0
+  while (at < src.length) {
+    const index = src.indexOf('$', at)
+    if (index < 0) return undefined
+    if (
+      (index === 0 || src[index - 1] === ' ') &&
+      DOLLARS_INLINE.test(src.slice(index))
+    ) {
+      return index
+    }
+    // Past this $ and any that follow it at once
+    at = index + 1
+    while (src[at] === '$') at++
+  }
+  return undefined
+}
+
+// Math's delimiters, both kinds models write: dollars, as above, and
+// LaTeX's own, \(...\) inline and \[...\] displayed. A \[ that opens a
+// line is a block of its own; one in a sentence is displayed where it
+// stands.
+const mathDelimiters: MarkedExtension = {
   extensions: [
+    {
+      name: 'dollarsBlock',
+      level: 'block',
+      tokenizer(src) {
+        const match = DOLLARS_BLOCK.exec(src)
+        if (!match) return undefined
+        return {
+          type: 'dollarsBlock',
+          raw: match[0],
+          text: match[2]!.trim(),
+          displayMode: match[1]!.length === 2,
+        }
+      },
+      renderer: (token) => renderMath(token) + '\n',
+    },
+    {
+      name: 'dollarsInline',
+      level: 'inline',
+      start: dollarsStart,
+      tokenizer(src) {
+        const match = DOLLARS_INLINE.exec(src)
+        if (!match) return undefined
+        return {
+          type: 'dollarsInline',
+          raw: match[0],
+          text: match[2]!.trim(),
+          displayMode: match[1]!.length === 2,
+        }
+      },
+      renderer: renderMath,
+    },
     {
       name: 'latexBlock',
       level: 'block',
@@ -86,8 +145,7 @@ const markdown = new Marked(
       return hljs.highlight(code, { language }).value
     },
   }),
-  markedKatex(KATEX),
-  latexDelimiters
+  mathDelimiters
 )
 
 // What a model writes is not trusted: marked passes HTML through as it is,
