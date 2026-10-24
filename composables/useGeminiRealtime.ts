@@ -224,6 +224,9 @@ export class GeminiRealtimeSession<Handle = HTMLElement> {
   private tools: Tools
   private liveSession: LiveSession
   private outputTranscriptBuffer = ''
+  // What is said to it, as Gemini transcribes it in pieces, until its reply
+  // begins: the speaker's turn is then over
+  private inputTranscriptBuffer = ''
   private audioChunkCount = 0
   private recordedSamples: Int16Array[] = []
 
@@ -285,6 +288,7 @@ export class GeminiRealtimeSession<Handle = HTMLElement> {
           functionDeclarations.length > 0
             ? ([{ functionDeclarations }] as Tool[])
             : undefined,
+        inputAudioTranscription: {},
         outputAudioTranscription: {},
         realtimeInputConfig: {
           automaticActivityDetection: {
@@ -450,6 +454,17 @@ export class GeminiRealtimeSession<Handle = HTMLElement> {
       }
     }
 
+    const inputTranscription = msg.serverContent?.inputTranscription?.text
+    if (inputTranscription) this.inputTranscriptBuffer += inputTranscription
+    if (
+      msg.serverContent?.modelTurn ||
+      msg.serverContent?.outputTranscription ||
+      msg.serverContent?.turnComplete ||
+      msg.toolCall
+    ) {
+      this.flushInputTranscript()
+    }
+
     const outputTranscription = msg.serverContent?.outputTranscription?.text
     if (outputTranscription) {
       this.outputTranscriptBuffer += outputTranscription
@@ -484,6 +499,12 @@ export class GeminiRealtimeSession<Handle = HTMLElement> {
         }>
       )
     }
+  }
+
+  private flushInputTranscript(): void {
+    const said = this.inputTranscriptBuffer.trim()
+    this.inputTranscriptBuffer = ''
+    if (said) this.callbacks.onInputTranscript(said)
   }
 
   private async handleToolCalls(

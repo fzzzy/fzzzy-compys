@@ -213,13 +213,16 @@ export function useOpenAIRealtime<Handle = HTMLElement>(
       const toolCalls = new Map<string, Handle>()
 
       session.on('transport_event', (event) => {
+        // The reply's words: the GA API's names, then the beta's
         if (
-          event.type === 'response.audio_transcript.delta' &&
+          (event.type === 'response.output_audio_transcript.delta' ||
+            event.type === 'response.audio_transcript.delta') &&
           options.onTranscriptDelta
         ) {
           options.onTranscriptDelta(event.delta ?? '')
         } else if (
-          event.type === 'response.audio_transcript.done' &&
+          (event.type === 'response.output_audio_transcript.done' ||
+            event.type === 'response.audio_transcript.done') &&
           options.onTranscriptDone
         ) {
           options.onTranscriptDone()
