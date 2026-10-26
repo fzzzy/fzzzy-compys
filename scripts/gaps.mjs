@@ -154,8 +154,11 @@ for (const file of remapped.files().sort()) {
     const branch = data.branchMap[id]
     counts.forEach((n, i) => {
       if (n !== 0) return
-      const loc = branch.locations?.[i] ?? branch.loc
-      if (!loc?.start) return
+      // The else an `if` doesn't have is recorded with an empty location,
+      // {start: {}, end: {}}: it is the `if` itself that was half taken.
+      const own = branch.locations?.[i]
+      const loc = own?.start?.line === undefined ? branch.loc : own
+      if (loc?.start?.line === undefined) return
       add(1, loc, BRANCHES[branch.type] ?? `${branch.type} never taken`)
     })
   }
