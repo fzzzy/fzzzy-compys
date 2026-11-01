@@ -39,8 +39,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import libCoverage from 'istanbul-lib-coverage'
-import { createSourceMapStore } from 'istanbul-lib-source-maps'
+import { sourceCoverage } from './coverage.mjs'
 
 /**
  * Where the coverage is: given as an argument, or found by walking up from
@@ -103,13 +102,9 @@ function blocks(source) {
     : [{ kind: 'script', from: 1, to: lines.length }]
 }
 
-const map = libCoverage.createCoverageMap({})
-for (const n of fs.readdirSync(dir)) {
-  if (n.endsWith('.json'))
-    map.merge(JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')))
-}
-const out = await createSourceMapStore().transformCoverage(map)
-const remapped = out.map ?? out
+// Each run mapped back to the source before they are merged: see coverage.mjs
+// for why merging raw counters reports the wrong lines.
+const remapped = await sourceCoverage(dir)
 
 let gaps = 0
 for (const file of remapped.files().sort()) {
