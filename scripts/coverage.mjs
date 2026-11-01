@@ -14,6 +14,14 @@
  * functions, one never called. So the merge here keys on where each starts
  * -- a statement, a function or a branch at one place in the source is the
  * same one, however much of it a map reached -- and keeps the fuller range.
+ *
+ * And one more difference between runs, in the raw data itself. The else an
+ * `if` does not have is recorded as a location with no position: as `{}` by
+ * one instrumenter, as `{line: null, column: null}` by another. The source
+ * map step knows the first for what it is and keeps the arm; the second it
+ * tries to map, fails, and drops -- and with it the count of how often the
+ * if was not taken, so an else that ran was reported as never run. Each run
+ * is made to say it the first way before it is mapped.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -88,13 +96,28 @@ function toCoverage(union) {
   return libCoverage.createCoverageMap(out)
 }
 
+/** A position-less location -- the else an if does not have -- written as `{}`. */
+function unplaced(data) {
+  for (const file of Object.values(data)) {
+    for (const branch of Object.values(file.branchMap ?? {})) {
+      for (const loc of branch.locations ?? []) {
+        if (loc.start?.line === null) {
+          loc.start = {}
+          loc.end = {}
+        }
+      }
+    }
+  }
+  return data
+}
+
 /** Every .json run in dir, each mapped back to the source, merged by start. */
 export async function sourceCoverage(dir) {
   const union = {}
   for (const n of fs.readdirSync(dir)) {
     if (!n.endsWith('.json')) continue
     const raw = libCoverage.createCoverageMap(
-      JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'))
+      unplaced(JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')))
     )
     const out = await createSourceMapStore().transformCoverage(raw)
     const mapped = out.map ?? out
